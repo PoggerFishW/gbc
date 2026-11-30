@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
+<title>Gilla Bolt Calculator</title>
+<style>
+:root{--bg:#14161c;--card:#1e222c;--blue:#3b9bff;--blue-d:#2470c9;--grey:#b9bec9;--text:#f2f5fa;--red:#ff5c6c;--gold:#ffc94d;color-scheme:dark;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;min-height:100vh;display:flex;justify-content:center}
+.app{width:100%;max-width:460px;padding:16px 22px 22px;display:flex;flex-direction:column;align-items:center}
+.badge{background:var(--blue);color:var(--bg);font-weight:700;font-size:12px;letter-spacing:.06em;padding:5px 16px;border-radius:99px}
+.logo{width:140px;height:140px;border-radius:50%;margin:14px 0 8px;display:block;box-shadow:0 0 0 3px var(--blue-d),0 8px 28px rgba(59,155,255,.25)}
+h1{margin:4px 0 0;color:var(--blue);font-size:24px;text-align:center;letter-spacing:.02em}
+.sub{color:var(--grey);font-size:14px;margin:2px 0 14px}
+.card{background:var(--card);border-radius:14px;padding:12px 18px;width:100%}
+.row{display:flex;align-items:center;justify-content:space-between;padding:8px 0}
+.row label{font-weight:700;font-size:16px}
+input{width:110px;background:var(--bg);color:var(--blue);border:2px solid transparent;border-radius:8px;font:700 22px "Segoe UI",system-ui,sans-serif;text-align:center;padding:8px 4px;outline:none}
+input:focus{border-color:var(--blue)}
+button{width:100%;margin:14px 0;background:var(--blue);color:#fff;border:0;border-radius:12px;font:700 18px "Segoe UI",system-ui,sans-serif;padding:14px;cursor:pointer;letter-spacing:.04em;transition:background .15s,transform .1s}
+button:hover{background:var(--blue-d)}button:active{transform:scale(.98)}
+.result{font-size:44px;font-weight:800;color:var(--gold);min-height:56px;text-align:center}
+.msg{color:var(--grey);font-size:14px;margin-bottom:8px;text-align:center;min-height:20px}
+.err{color:var(--red)}
+.list{background:var(--card);border-radius:14px;width:100%;max-height:230px;overflow-y:auto;padding:8px 14px;font-family:Consolas,"Courier New",monospace;font-size:14px}
+.list div{display:flex;justify-content:space-between;padding:3px 0}
+.list .total{border-top:1px solid #3a4150;margin-top:6px;padding-top:8px;color:var(--gold);font-weight:700}
+.list .empty{color:var(--grey);justify-content:center}
+.credit{margin-top:18px;color:var(--blue);font-weight:700;font-size:14px}
+.small{color:var(--grey);font-size:11px;margin-top:3px;text-align:center}
+</style></head>
+<body><main class="app">
+<div class="badge">✦ CLAUDE PRODUCTIONS ✦</div>
+<img class="logo" alt="Gilla logo" src="data:image/jpeg;base64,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">
+<h1>GILLA BOLT CALCULATOR</h1>
+<div class="sub">How many bolts to level up? 🔩</div>
+<div class="card">
+<div class="row"><label for="cur">Current level</label><input id="cur" type="number" inputmode="numeric" min="1" value="1"></div>
+<div class="row"><label for="des">Desired level</label><input id="des" type="number" inputmode="numeric" min="1" value="5"></div>
+</div>
+<button id="go">CALCULATE 🔩</button>
+<div class="result" id="result"></div>
+<div class="msg" id="msg">Enter your levels and hit calculate!</div>
+<div class="list" id="list"><div class="empty">Your breakdown will show up here</div></div>
+<div class="credit">Made with 💙 by Claude Productions</div>
+<div class="small">Not affiliated with Gilla</div>
+</main>
+<script>
+const PER=100, MAX=300;
+const $=id=>document.getElementById(id);
+let timer=null;
+function fmt(n){return n.toLocaleString("en-US")}
+function fail(t){clearInterval(timer);$("result").textContent="Oops! 🙈";$("msg").textContent=t;$("msg").className="msg err";$("list").innerHTML=""}
+function calc(){
+  clearInterval(timer);
+  const a=parseInt($("cur").value,10), b=parseInt($("des").value,10);
+  $("msg").className="msg";
+  if(isNaN(a)||isNaN(b)) return fail("Please enter whole numbers only!");
+  if(a<1||b<1) return fail("Levels must be 1 or higher!");
+  if(b<a) return fail("Desired level must be higher than current!");
+  if(a===b){$("result").textContent="0 🔩";$("msg").textContent="You’re already at that level!";$("list").innerHTML="";return}
+  const total=PER*((b*(b-1)-a*(a-1))/2);
+  $("msg").textContent="bolts needed: Level "+a+" → Level "+b;
+  let h="";
+  if(b-a<=MAX){for(let l=a;l<b;l++) h+="<div><span>Level "+l+" → "+(l+1)+"</span><span>"+fmt(l*PER)+"</span></div>"}
+  else h+='<div class="empty">Too many levels to list</div>';
+  h+='<div class="total"><span>TOTAL</span><span>'+fmt(total)+'</span></div>';
+  $("list").innerHTML=h;
+  let shown=0;const step=Math.max(1,Math.floor(total/30));
+  timer=setInterval(()=>{shown=Math.min(total,shown+step);$("result").textContent=fmt(shown)+" 🔩";if(shown>=total)clearInterval(timer)},16);
+}
+$("go").addEventListener("click",calc);
+document.addEventListener("keydown",e=>{if(e.key==="Enter")calc()});
+</script></body></html>

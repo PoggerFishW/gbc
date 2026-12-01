@@ -29,6 +29,11 @@ button:hover{background:var(--blue-d)}button:active{transform:scale(.98)}
 .list div{display:flex;justify-content:space-between;padding:3px 0}
 .list .total{border-top:1px solid #3a4150;margin-top:6px;padding-top:8px;color:var(--gold);font-weight:700}
 .list .empty{color:var(--grey);justify-content:center}
+.stats{display:none;gap:10px;width:100%;margin:2px 0 12px}
+.stat{flex:1;background:var(--card);border-radius:14px;padding:10px 8px;text-align:center}
+.stat b{display:block;font-size:24px;color:var(--blue)}
+.stat span{font-size:12px;color:var(--grey)}
+.note{color:var(--grey);font-size:11px;text-align:center;margin:-6px 0 10px}
 .credit{margin-top:18px;color:var(--blue);font-weight:700;font-size:14px}
 .small{color:var(--grey);font-size:11px;margin-top:3px;text-align:center}
 </style></head>
@@ -44,6 +49,8 @@ button:hover{background:var(--blue-d)}button:active{transform:scale(.98)}
 <button id="go">CALCULATE 🔩</button>
 <div class="result" id="result"></div>
 <div class="msg" id="msg">Enter your levels and hit calculate!</div>
+<div class="stats" id="stats"><div class="stat"><b id="sess"></b><span>mining sessions</span></div><div class="stat"><b id="time"></b><span>estimated time</span></div></div>
+<div class="note" id="note" style="display:none">Based on 2 bags × 30k bolts per session, about 20 min each</div>
 <div class="list" id="list"><div class="empty">Your breakdown will show up here</div></div>
 <div class="credit">Made with 💙 by Claude Productions</div>
 <div class="small">Not affiliated with Gilla</div>
@@ -53,7 +60,18 @@ const PER=100, MAX=300;
 const $=id=>document.getElementById(id);
 let timer=null;
 function fmt(n){return n.toLocaleString("en-US")}
-function fail(t){clearInterval(timer);$("result").textContent="Oops! 🙈";$("msg").textContent=t;$("msg").className="msg err";$("list").innerHTML=""}
+function fail(t){clearInterval(timer);$("result").textContent="Oops! 🙈";$("msg").textContent=t;$("msg").className="msg err";$("list").innerHTML="";hideStats()}
+const BAG=30000, BAGS_PER_SESSION=2, SESSION_MIN=20;
+function showStats(total){
+  const perSession=BAG*BAGS_PER_SESSION;
+  const sessions=Math.ceil(total/perSession);
+  const mins=sessions*SESSION_MIN;
+  const h=Math.floor(mins/60), m=mins%60;
+  $("sess").textContent=fmt(sessions);
+  $("time").textContent=h>0?(h+"h"+(m?" "+m+"m":"")):(m+" min");
+  $("stats").style.display="flex";$("note").style.display="block";
+}
+function hideStats(){$("stats").style.display="none";$("note").style.display="none"}
 function calc(){
   clearInterval(timer);
   const a=parseInt($("cur").value,10), b=parseInt($("des").value,10);
@@ -61,14 +79,14 @@ function calc(){
   if(isNaN(a)||isNaN(b)) return fail("Please enter whole numbers only!");
   if(a<1||b<1) return fail("Levels must be 1 or higher!");
   if(b<a) return fail("Desired level must be higher than current!");
-  if(a===b){$("result").textContent="0 🔩";$("msg").textContent="You’re already at that level!";$("list").innerHTML="";return}
+  if(a===b){$("result").textContent="0 🔩";$("msg").textContent="You’re already at that level!";$("list").innerHTML="";hideStats();return}
   const total=PER*((b*(b-1)-a*(a-1))/2);
   $("msg").textContent="bolts needed: Level "+a+" → Level "+b;
   let h="";
   if(b-a<=MAX){for(let l=a;l<b;l++) h+="<div><span>Level "+l+" → "+(l+1)+"</span><span>"+fmt(l*PER)+"</span></div>"}
   else h+='<div class="empty">Too many levels to list</div>';
   h+='<div class="total"><span>TOTAL</span><span>'+fmt(total)+'</span></div>';
-  $("list").innerHTML=h;
+  $("list").innerHTML=h;showStats(total);
   let shown=0;const step=Math.max(1,Math.floor(total/30));
   timer=setInterval(()=>{shown=Math.min(total,shown+step);$("result").textContent=fmt(shown)+" 🔩";if(shown>=total)clearInterval(timer)},16);
 }

@@ -34,6 +34,18 @@ button:hover{background:var(--blue-d)}button:active{transform:scale(.98)}
 .stat b{display:block;font-size:24px;color:var(--blue)}
 .stat span{font-size:12px;color:var(--grey)}
 .note{color:var(--grey);font-size:11px;text-align:center;margin:-6px 0 10px}
+.row.s input{width:100px;font-size:16px;padding:5px 4px}.row.s label{font-size:13px;font-weight:600}
+.mini{background:var(--blue-d);width:auto;margin:6px 0 0;padding:8px 16px;font-size:14px}
+.bar{height:10px;background:var(--card);border-radius:9px;overflow:hidden;width:100%;margin:2px 0 6px}
+.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .4s}
+details{background:var(--card);border-radius:14px;width:100%;margin-top:10px;padding:10px 16px}
+summary{cursor:pointer;font-weight:700;color:var(--blue)}
+details table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
+details td{padding:4px 0;border-bottom:1px solid #2a3040}details td+td{text-align:right;color:var(--gold)}
+details ul{padding-left:18px;margin:8px 0 0;font-size:14px;line-height:1.5}
+.ores{font-size:13px;color:var(--grey);margin:0 0 8px}
+[hidden]{display:none!important}section{width:100%;display:flex;flex-direction:column;align-items:center}
+.tabs{display:flex;gap:8px;width:100%;margin-bottom:12px}.tabs button{flex:1;margin:0;padding:10px 4px;font-size:14px;background:var(--card);color:var(--grey)}.tabs button.on{background:var(--blue);color:#fff}
 .credit{margin-top:18px;color:var(--blue);font-weight:700;font-size:14px}
 .small{color:var(--grey);font-size:11px;margin-top:3px;text-align:center}
 </style></head>
@@ -42,18 +54,50 @@ button:hover{background:var(--blue-d)}button:active{transform:scale(.98)}
 <img class="logo" alt="Gilla logo" src="data:image/jpeg;base64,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">
 <h1>GILLA BOLT CALCULATOR</h1>
 <div class="sub">How many bolts to level up? 🔩</div>
+<div class="tabs"><button id="tb1" class="on">🔩 Bolt Calculator</button><button id="tb2">📈 Level Finder</button></div>
+<section id="t1">
 <div class="card">
 <div class="row"><label for="cur">Current level</label><input id="cur" type="number" inputmode="numeric" min="1" value="1"></div>
 <div class="row"><label for="des">Desired level</label><input id="des" type="number" inputmode="numeric" min="1" value="5"></div>
+<div class="row"><label for="have">Bolts I have</label><input id="have" type="number" inputmode="numeric" min="0" value="0"></div>
 </div>
+<details><summary>⚙ My mining speed</summary>
+<div class="row s"><label for="bag">Bolts per bag</label><input id="bag" type="number" inputmode="numeric" value="30000"></div>
+<div class="row s"><label for="bps">Bags per session</label><input id="bps" type="number" inputmode="numeric" value="2"></div>
+<div class="row s"><label for="smin">Minutes per session</label><input id="smin" type="number" inputmode="numeric" value="20"></div></details>
 <button id="go">CALCULATE 🔩</button>
 <div class="result" id="result"></div>
 <div class="msg" id="msg">Enter your levels and hit calculate!</div>
 <div class="stats" id="stats"><div class="stat"><b id="sess"></b><span>mining sessions</span></div><div class="stat"><b id="time"></b><span>estimated time</span></div></div>
 <div class="note" id="note" style="display:none">Based on 2 bags × 30k bolts per session, about 20 min each</div>
+<div id="extra" style="display:none;width:100%;text-align:center">
+<div class="bar"><i id="barfill"></i></div>
+<div class="msg" id="left"></div>
+<div class="ores" id="ores"></div>
+</div>
 <div class="list" id="list"><div class="empty">Your breakdown will show up here</div></div>
+<details><summary>💎 Ore prices</summary><table>
+<tr><td>Big emerald</td><td>670</td></tr><tr><td>Big cyanite</td><td>450</td></tr><tr><td>Emerald</td><td>390</td></tr><tr><td>Cyanite</td><td>280</td></tr><tr><td>Small emerald</td><td>195</td></tr><tr><td>Small cyanite</td><td>140</td></tr><tr><td>Big gold</td><td>100</td></tr><tr><td>Gold</td><td>60</td></tr><tr><td>Purple gem</td><td>30</td></tr><tr><td>Small gold</td><td>30</td></tr></table></details>
+<details><summary>⛏ Mining strats</summary><ul>
+<li>Bring <b>2 tactical backpacks</b>: one on your back and one in your non-dominant hand.</li>
+<li>Hold the <b>obsidian pickaxe</b> in your dominant hand.</li>
+<li>Head to the <b>deep caves</b>.</li>
+<li>Only mine <b>emerald</b>.</li>
+<li>Skip the daily quests.</li></ul></details>
+</section>
+<section id="t2" hidden>
+<div class="card">
+<div class="row"><label for="lcur">Current level</label><input id="lcur" type="number" inputmode="numeric" min="1" value="1"></div>
+<div class="row"><label for="lbolts">Bolts I have</label><input id="lbolts" type="number" inputmode="numeric" min="0" value="1000"></div>
+</div>
+<button id="lgo">FIND MY LEVEL 🔩</button>
+<div class="result" id="lres"></div>
+<div class="msg" id="lmsg">Enter your level and bolts to see how far they take you!</div>
+<div class="stats" id="lstats"><div class="stat"><b id="lspent"></b><span>bolts spent</span></div><div class="stat"><b id="lleft2"></b><span>bolts left over</span></div></div>
+<div class="msg" id="lnext" style="display:none"></div>
+</section>
 <div class="credit">Made with 💙 by Claude Productions</div>
-<div class="small">Not affiliated with Gilla Tag</div>
+<div class="small">Unofficial fan tool, not affiliated with Play Gilla</div>
 </main>
 <script>
 const PER=100, MAX=300;
@@ -61,19 +105,50 @@ const $=id=>document.getElementById(id);
 let timer=null;
 function fmt(n){return n.toLocaleString("en-US")}
 function fail(t){clearInterval(timer);$("result").textContent="Oops! 🙈";$("msg").textContent=t;$("msg").className="msg err";$("list").innerHTML="";hideStats()}
-const BAG=30000, BAGS_PER_SESSION=2, SESSION_MIN=20;
+const IDS=["cur","des","have","bag","bps","smin","lcur","lbolts"];
+const num=(id,d)=>{const v=parseFloat($(id).value);return v>0?v:d};
+function save(){try{localStorage.setItem("gbc",JSON.stringify(IDS.map(i=>$(i).value)))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem("gbc")||"null");if(s)IDS.forEach((i,k)=>{if(s[k]!=null)$(i).value=s[k]})}catch(e){}}
+function extra(total){
+  const have=Math.max(0,parseInt($("have").value,10)||0), need=Math.max(0,total-have);
+  $("extra").style.display="block";
+  $("barfill").style.width=Math.min(100,have/total*100)+"%";
+  $("left").textContent=need>0?fmt(need)+" bolts to go ("+Math.floor(have/total*100)+"% there)":"You’ve got enough bolts! 🎉";
+  $("ores").textContent=need>0?"≈ "+fmt(Math.ceil(need/670))+" big emeralds, "+fmt(Math.ceil(need/390))+" emeralds or "+fmt(Math.ceil(need/195))+" small emeralds":"";
+  if(need>0)showStats(need);else{$("stats").style.display="none";$("note").style.display="none"}
+}
 function showStats(total){
-  const perSession=BAG*BAGS_PER_SESSION;
+  const perSession=num("bag",30000)*num("bps",2);
   const sessions=Math.ceil(total/perSession);
-  const mins=sessions*SESSION_MIN;
+  const mins=sessions*num("smin",20);
   const h=Math.floor(mins/60), m=mins%60;
   $("sess").textContent=fmt(sessions);
   $("time").textContent=h>0?(h+"h"+(m?" "+m+"m":"")):(m+" min");
   $("stats").style.display="flex";$("note").style.display="block";
+  $("note").textContent="Based on "+num("bps",2)+" bag(s) × "+fmt(num("bag",30000))+" bolts per session, about "+num("smin",20)+" min each";
 }
-function hideStats(){$("stats").style.display="none";$("note").style.display="none"}
+function hideStats(){$("stats").style.display="none";$("note").style.display="none";$("extra").style.display="none"}
+function tab(n){$("t1").hidden=n!==1;$("t2").hidden=n!==2;$("tb1").classList.toggle("on",n===1);$("tb2").classList.toggle("on",n===2)}
+function lvl(){
+  save();
+  const a=parseInt($("lcur").value,10), b=parseInt($("lbolts").value,10);
+  const bad=t=>{$("lres").textContent="Oops! 🙈";$("lmsg").textContent=t;$("lmsg").className="msg err";$("lstats").style.display="none";$("lnext").style.display="none"};
+  $("lmsg").className="msg";
+  if(isNaN(a)||isNaN(b)) return bad("Please enter whole numbers only!");
+  if(a<1||b<0) return bad("Level must be 1 or higher, and bolts can’t be negative!");
+  const cost=m=>100*(m*(m-1)-a*(a-1))/2;
+  let n=Math.max(a,Math.floor((1+Math.sqrt(1+8*(b/100+a*(a-1)/2)))/2));
+  while(n>a&&cost(n)>b)n--;
+  while(cost(n+1)<=b)n++;
+  const left=b-cost(n), more=100*n-left, s=Math.ceil(more/(num("bag",30000)*num("bps",2)));
+  $("lres").textContent="Level "+n;
+  $("lmsg").textContent=n>a?"You’d go up "+(n-a)+" level"+(n-a>1?"s":"")+" from Level "+a:"Not enough bolts to level up yet";
+  $("lspent").textContent=fmt(cost(n));$("lleft2").textContent=fmt(left);$("lstats").style.display="flex";
+  $("lnext").textContent=fmt(more)+" more bolts to reach Level "+(n+1)+" (about "+s+" mining session"+(s>1?"s":"")+")";
+  $("lnext").style.display="block";
+}
 function calc(){
-  clearInterval(timer);
+  save();clearInterval(timer);
   const a=parseInt($("cur").value,10), b=parseInt($("des").value,10);
   $("msg").className="msg";
   if(isNaN(a)||isNaN(b)) return fail("Please enter whole numbers only!");
@@ -86,10 +161,13 @@ function calc(){
   if(b-a<=MAX){for(let l=a;l<b;l++) h+="<div><span>Level "+l+" → "+(l+1)+"</span><span>"+fmt(l*PER)+"</span></div>"}
   else h+='<div class="empty">Too many levels to list</div>';
   h+='<div class="total"><span>TOTAL</span><span>'+fmt(total)+'</span></div>';
-  $("list").innerHTML=h;showStats(total);
+  $("list").innerHTML=h;extra(total);
   let shown=0;const step=Math.max(1,Math.floor(total/30));
   timer=setInterval(()=>{shown=Math.min(total,shown+step);$("result").textContent=fmt(shown)+" 🔩";if(shown>=total)clearInterval(timer)},16);
 }
 $("go").addEventListener("click",calc);
-document.addEventListener("keydown",e=>{if(e.key==="Enter")calc()});
+$("lgo").addEventListener("click",lvl);
+$("tb1").addEventListener("click",()=>tab(1));$("tb2").addEventListener("click",()=>tab(2));
+load();
+document.addEventListener("keydown",e=>{if(e.key==="Enter")($("t2").hidden?calc:lvl)()});
 </script></body></html>

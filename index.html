@@ -399,30 +399,48 @@ function replay(tokens){let st=cinit(),last=null,res=null,n=0;
     const f="abcdefgh".indexOf(tk[0])+(8-+tk[1])*8,to="abcdefgh".indexOf(tk[2])+(8-+tk[3])*8;
     const m=legalMoves(st).find(x=>x.f===f&&x.t===to&&(x.p||"")===(tk[4]||""));if(!m)break;st=doApply(st,m);last=m;n++}
   return{st,last,res,n}}
-/* chess: one shared online game (db). Idle 5 min = reset + seats open */
-const IDLE=300000;
-let db=null,UID=null,gref=null,S=null,ready=false,noWrite=false,wq=Promise.resolve(),lastLive=false,sel=-1,isOpen=false,CG=replay([]),LM=[],TG=new Set(),over="";
-const live=d=>!!d&&Date.now()-(+d.lastAct||0)<IDLE&&!!(d.w||d.b||d.moves);
-const gs=()=>live(S)?S:{g:0,moves:"",w:null,b:null,lastAct:0};
-const toks=s=>s?s.split(",").filter(Boolean):[];
-const mySeat=()=>{const g=gs();return UID&&g.w===UID?"w":UID&&g.b===UID?"b":""};
-function wr(fn){wq=wq.then(fn).catch(e=>{if(e&&e.code==="not_granted")noWrite=true;renderChess()});return wq}
-function claim(c){if(!db||!UID||noWrite)return;wr(async()=>{
-  const r=await db.doc("chess/lock").acquire({holder:UID,ttlMs:4000});if(!r.acquired)return;
-  const sn=await gref.get(),d=sn.exists?sn.data():null,x=live(d)?d:null;
-  if(x&&x[c]&&x[c]!==UID)return;
-  const nd=x?{g:x.g,moves:x.moves,w:x.w,b:x.b}:{g:Date.now(),moves:"",w:null,b:null},o=c==="w"?"b":"w";
-  if(nd[o]===UID)nd[o]=null;nd[c]=UID;nd.lastAct=Date.now();await gref.set(nd)})}
-function leave(c){wr(async()=>{await gref.update({[c]:null,lastAct:Date.now()})})}
-function pushTok(tk){const g=gs();sel=-1;wr(async()=>{await gref.update({moves:(g.moves?g.moves+",":"")+tk,lastAct:Date.now()})})}
-function newGame(){const g=gs();sel=-1;wr(async()=>{await gref.set({g:Date.now(),moves:"",w:g.w,b:g.b,lastAct:Date.now()})})}
+/* chess: one shared online game for everyone, no account needed.
+   Every action (claim/move/resign...) is a tiny message on a public ntfy.sh topic; every browser replays the same log, so everybody sees the same board.
+   5 minutes with no action = table resets, seats open. */
+const NTFY="https://ntfy.sh/gbc-chess-6xng8o7xxq2aeu",IDLE=300;
+let UID="";try{UID=localStorage.getItem("gbc_uid")||"";if(!UID){UID=Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,6);localStorage.setItem("gbc_uid",UID)}}catch(e){UID=UID||Math.random().toString(36).slice(2,14)}
+let LOG=[],SEEN=new Set(),skew=0,ready=false,gotOpen=false,sendFail=false,D={w:null,b:null,moves:[],lastT:0},sel=-1,isOpen=false,CG=replay([]),LM=[],TG=new Set(),over="",lastLive=false,dirty=false;
+const nowS=()=>Date.now()/1000+skew;
+const live=()=>!!D.lastT&&nowS()-D.lastT<IDLE&&!!(D.w||D.b||D.moves.length);
+const gs=()=>live()?D:{w:null,b:null,moves:[],lastT:0};
+const mySeat=()=>{const g=gs();return g.w===UID?"w":g.b===UID?"b":""};
+function rebuild(){
+  LOG.sort((x,y)=>x.time-y.time||(x.ts||0)-(y.ts||0)||(x.id<y.id?-1:1));
+  let s={w:null,b:null,moves:[],lastT:0};
+  for(const e of LOG){
+    if(s.lastT&&e.time-s.lastT>IDLE)s={w:null,b:null,moves:[],lastT:0};
+    const seat=s.w===e.u?"w":s.b===e.u?"b":"",r=replay(s.moves),fin=!!r.res||!legalMoves(r.st).length;let ok=false;
+    if(e.k==="claim"&&(e.c==="w"||e.c==="b")){const o=e.c==="w"?"b":"w";if(!s[e.c]||s[e.c]===e.u){s[e.c]=e.u;if(s[o]===e.u)s[o]=null;ok=true}}
+    else if(e.k==="leave"&&seat&&seat===e.c){s[seat]=null;ok=true}
+    else if(e.k==="move"&&seat&&seat===r.st.t&&!fin&&e.n===s.moves.length&&typeof e.t==="string"&&replay([...s.moves,e.t]).n===s.moves.length+1){s.moves=[...s.moves,e.t];ok=true}
+    else if(e.k==="resign"&&seat&&!fin){s.moves=[...s.moves,"r"+seat];ok=true}
+    else if(e.k==="new"&&seat&&fin){s.moves=[];ok=true}
+    if(ok)s.lastT=e.time}
+  D=s}
+function send(ev){ev.u=UID;ev.ts=Date.now();ev.x=Math.random().toString(36).slice(2);sel=-1;
+  return fetch(NTFY,{method:"POST",body:JSON.stringify(ev)}).then(r=>{sendFail=!r.ok;if(!r.ok)renderChess()}).catch(()=>{sendFail=true;renderChess()})}
+function claim(c){const g=gs();if(g[c]&&g[c]!==UID)return;send({k:"claim",c})}
+function pushTok(tk){if(tk[0]==="r")send({k:"resign"});else send({k:"move",t:tk,n:gs().moves.length})}
+function connect(){
+  const es=new EventSource(NTFY+"/sse?since=12h"),sk=e=>{try{const d=JSON.parse(e.data);if(d.time)skew=d.time-Date.now()/1000}catch(_){}};
+  es.addEventListener("keepalive",sk);
+  es.addEventListener("open",e=>{if(e.data)sk(e);if(!gotOpen){gotOpen=true;setTimeout(()=>{ready=true;renderChess()},1200)}});
+  es.onmessage=e=>{let d,ev;try{d=JSON.parse(e.data);ev=JSON.parse(d.message)}catch(_){return}
+    if(!d.id||SEEN.has(d.id)||!ev||typeof ev!=="object")return;SEEN.add(d.id);LOG.push(Object.assign({},ev,{id:d.id,time:d.time}));
+    if(!dirty){dirty=true;setTimeout(()=>{dirty=false;rebuild();renderChess()},60)}};
+  es.onerror=()=>renderChess()}
 function boardHTML(flip,sl,tg,last,chk){let h="";for(let i=0;i<64;i++){const s=flip?63-i:i,p=CG.st.b[s],lt=((s>>3)+(s&7))%2===0;
   h+='<i class="sq '+(lt?"l":"d")+(s===sl?" sel":"")+(tg.has(s)?" tg":"")+(last&&(s===last.f||s===last.t)?" lm":"")+(s===chk?" ck":"")+'" data-s="'+s+'">'+(p?'<b class="pc '+(isW(p)?"w":"b")+'">'+PG[p.toUpperCase()]+"</b>":"")+"</i>"}return h}
-function cd(){const m=Math.max(0,IDLE-(Date.now()-(+S.lastAct||0))),s=Math.ceil(m/1000);return T("resets in ","reset over ")+Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+function cd(){const s=Math.max(0,Math.ceil(IDLE-(nowS()-D.lastT)));return T("resets in ","reset over ")+Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 function renderChess(){
-  const g=gs(),r=CG=replay(toks(g.moves)),st=r.st,w=st.t==="w",chk=inCheck(st),seat=mySeat();LM=legalMoves(st);
+  const g=gs(),r=CG=replay(g.moves),st=r.st,w=st.t==="w",chk=inCheck(st),seat=mySeat();LM=legalMoves(st);
   over=r.res?"res":!LM.length?(chk?"mate":"stale"):"";
-  const myTurn=!over&&!!seat&&seat===st.t,flip=seat==="b",canPlay=!!db&&!!UID&&!noWrite;
+  const myTurn=!over&&!!seat&&seat===st.t,flip=seat==="b";
   if(sel>=0&&!(myTurn&&LM.some(m=>m.f===sel)))sel=-1;
   TG=new Set(sel>=0?LM.filter(m=>m.f===sel).map(m=>m.t):[]);
   $("cgrid").innerHTML=boardHTML(flip,sel,TG,r.last,chk?kingSq(st.b,w):-1);
@@ -432,37 +450,33 @@ function renderChess(){
   for(const c of["w","b"]){const bt=$(c==="w"?"cwh":"cbl");let txt=(c==="w"?"♔":"♚")+" "+nm(c);bt.className="";bt.disabled=false;
     if(seat===c){txt+=" · "+T("you (leave)","jij (verlaat)");bt.className="me"}
     else if(g[c]){txt+=" · "+T("taken","bezet");bt.disabled=true}
-    else{txt+=" · "+T("claim","claim");bt.disabled=!canPlay}
+    else{txt+=" · "+T("claim","claim");bt.disabled=!ready}
     bt.textContent=txt}
   let s;
-  if(!db)s=T("Sign in to claude.ai to play or watch","Log in op claude.ai om te spelen of te kijken");
-  else if(!ready)s=T("Connecting…","Verbinden…");
+  if(!ready)s=gotOpen?T("Connecting…","Verbinden…"):T("Connecting… (can’t reach the chess server yet)","Verbinden… (server nog niet bereikbaar)");
   else if(over==="res")s=nm(r.res)+T(" wins — opponent resigned"," wint — tegenstander gaf op");
   else if(over==="mate")s=T("Checkmate — ","Schaakmat — ")+nm(w?"b":"w")+T(" wins"," wint");
   else if(over==="stale")s=T("Stalemate — draw","Pat — remise");
   else if(!g.w&&!g.b)s=T("Nobody’s playing — claim a side to start","Niemand speelt — claim een kant om te starten");
   else{s=nm(st.t)+T(" to move"," aan zet")+(chk?T(" — check"," — schaak"):"");if(!seat)s+=" · "+T("watching live","je kijkt live mee")}
-  if(db&&noWrite)s+=" · "+T("watch only (needs edit access to play)","alleen kijken (je hebt bewerkrechten nodig)");
+  if(sendFail)s+=" · "+T("couldn’t send your move, try again","zet versturen mislukt, probeer opnieuw");
   $("cstat").textContent=s;$("ct").textContent=T("Chess","Schaken");
-  $("cmode").textContent=!db?"":live(S)?cd():T("table is open","tafel is vrij");
+  $("cmode").textContent=!ready?"":live()?cd():T("table is open","tafel is vrij");
   $("cres").textContent=T("Resign","Opgeven");$("cnew").textContent=T("New game","Nieuw spel");
   $("cres").hidden=!seat||!!over;$("cnew").hidden=!(seat&&over);
   $("cpanel").hidden=!isOpen;$("cmini").hidden=isOpen}
-function seatClick(c){const seat=mySeat();if(seat===c)leave(c);else claim(c)}
+function seatClick(c){if(mySeat()===c)send({k:"leave",c});else claim(c)}
 $("cmini").addEventListener("click",()=>{isOpen=true;renderChess()});
 $("cx").addEventListener("click",()=>{isOpen=false;renderChess()});
 $("cwh").addEventListener("click",()=>seatClick("w"));$("cbl").addEventListener("click",()=>seatClick("b"));
 $("cres").addEventListener("click",()=>{const s=mySeat();if(s)pushTok("r"+s)});
-$("cnew").addEventListener("click",newGame);
+$("cnew").addEventListener("click",()=>send({k:"new"}));
 $("cgrid").addEventListener("click",e=>{const el=e.target.closest(".sq");if(!el||over)return;const s=+el.dataset.s,st=CG.st;
-  if(!db||mySeat()!==st.t)return;
+  if(mySeat()!==st.t)return;
   if(sel>=0&&TG.has(s)){const m=LM.find(x=>x.f===sel&&x.t===s);pushTok(sqn(m.f)+sqn(m.t)+(m.p||""));return}
   const p=st.b[s];sel=(p&&isW(p)===(st.t==="w")&&LM.some(x=>x.f===s))?s:-1;renderChess()});
-setInterval(()=>{const l=live(S);if(l!==lastLive){lastLive=l;sel=-1;renderChess()}else if(l)$("cmode").textContent=cd()},1000);
-(async()=>{try{if(!window.claude)throw 0;const u=await claude.use("user");db=await claude.use("db");
-  if(db){gref=db.doc("chess/game");if(u){UID=await u.id();try{if((await u.can("data.write"))===false)noWrite=true}catch(e){}}
-    setTimeout(()=>{ready=true;renderChess()},10000);
-    gref.onSnapshot(sn=>{S=sn.exists?sn.data():null;ready=true;renderChess()},()=>{ready=true;renderChess()})}}catch(e){db=null}renderChess()})();
+setInterval(()=>{const l=live();if(l!==lastLive){lastLive=l;sel=-1;renderChess()}else if(l)$("cmode").textContent=cd()},1000);
+try{if(window.EventSource)connect()}catch(e){}
 renderChess();
 
 /* ===== Tomar (random spot, barely visible; 666 = red circle + sound) ===== */

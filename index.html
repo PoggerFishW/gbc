@@ -399,56 +399,70 @@ function replay(tokens){let st=cinit(),last=null,res=null,n=0;
     const f="abcdefgh".indexOf(tk[0])+(8-+tk[1])*8,to="abcdefgh".indexOf(tk[2])+(8-+tk[3])*8;
     const m=legalMoves(st).find(x=>x.f===f&&x.t===to&&(x.p||"")===(tk[4]||""));if(!m)break;st=doApply(st,m);last=m;n++}
   return{st,last,res,n}}
-/* chess state + multiplayer (room presence) */
-let G={g:0,moves:[]},seat="",claimT=0,peers=[],room=null,HS={w:null,b:null},sel=-1,isOpen=false,sent="",CG=replay([]),LM=[],TG=new Set(),over="";
-const parseP=pr=>({g:+pr.g||0,tk:(Array.isArray(pr.m)?pr.m.join(""):"").split(",").filter(Boolean)});
-function pub(){if(!room)return;const s=G.moves.join(","),sig=seat+"|"+claimT+"|"+G.g+"|"+s;if(sig===sent)return;sent=sig;
-  try{room.presence({s:seat||null,t:seat?claimT:null,g:G.g,m:s.match(/.{1,800}/g)||[]}).catch(()=>{})}catch(e){}}
-function sync(){if(!room)return;try{peers=room.peers()}catch(e){peers=[]}
-  let best={g:G.g,tk:G.moves};
-  for(const p of peers){const c=parseP(p.presence||{});if(c.g>best.g||(c.g===best.g&&c.tk.length>best.tk.length))best=c}
-  G={g:best.g,moves:best.tk.slice(0,replay(best.tk).n)};
-  HS={w:null,b:null};
-  for(const c of["w","b"])for(const p of peers){const pr=p.presence||{};if(pr.s===c){const k=+pr.t||0;if(!HS[c]||k<HS[c].t||(k===HS[c].t&&p.peer<HS[c].peer))HS[c]={peer:p.peer,t:k,me:p.isMe}}}
-  if(seat&&HS[seat]&&!HS[seat].me&&HS[seat].t<=claimT)seat="";
-  pub();renderChess()}
+/* chess: one shared online game (db). Idle 5 min = reset + seats open */
+const IDLE=300000;
+let db=null,UID=null,gref=null,S=null,ready=false,noWrite=false,wq=Promise.resolve(),lastLive=false,sel=-1,isOpen=false,CG=replay([]),LM=[],TG=new Set(),over="";
+const live=d=>!!d&&Date.now()-(+d.lastAct||0)<IDLE&&!!(d.w||d.b||d.moves);
+const gs=()=>live(S)?S:{g:0,moves:"",w:null,b:null,lastAct:0};
+const toks=s=>s?s.split(",").filter(Boolean):[];
+const mySeat=()=>{const g=gs();return UID&&g.w===UID?"w":UID&&g.b===UID?"b":""};
+function wr(fn){wq=wq.then(fn).catch(e=>{if(e&&e.code==="not_granted")noWrite=true;renderChess()});return wq}
+function claim(c){if(!db||!UID||noWrite)return;wr(async()=>{
+  const r=await db.doc("chess/lock").acquire({holder:UID,ttlMs:4000});if(!r.acquired)return;
+  const sn=await gref.get(),d=sn.exists?sn.data():null,x=live(d)?d:null;
+  if(x&&x[c]&&x[c]!==UID)return;
+  const nd=x?{g:x.g,moves:x.moves,w:x.w,b:x.b}:{g:Date.now(),moves:"",w:null,b:null},o=c==="w"?"b":"w";
+  if(nd[o]===UID)nd[o]=null;nd[c]=UID;nd.lastAct=Date.now();await gref.set(nd)})}
+function leave(c){wr(async()=>{await gref.update({[c]:null,lastAct:Date.now()})})}
+function pushTok(tk){const g=gs();sel=-1;wr(async()=>{await gref.update({moves:(g.moves?g.moves+",":"")+tk,lastAct:Date.now()})})}
+function newGame(){const g=gs();sel=-1;wr(async()=>{await gref.set({g:Date.now(),moves:"",w:g.w,b:g.b,lastAct:Date.now()})})}
 function boardHTML(flip,sl,tg,last,chk){let h="";for(let i=0;i<64;i++){const s=flip?63-i:i,p=CG.st.b[s],lt=((s>>3)+(s&7))%2===0;
   h+='<i class="sq '+(lt?"l":"d")+(s===sl?" sel":"")+(tg.has(s)?" tg":"")+(last&&(s===last.f||s===last.t)?" lm":"")+(s===chk?" ck":"")+'" data-s="'+s+'">'+(p?'<b class="pc '+(isW(p)?"w":"b")+'">'+PG[p.toUpperCase()]+"</b>":"")+"</i>"}return h}
+function cd(){const m=Math.max(0,IDLE-(Date.now()-(+S.lastAct||0))),s=Math.ceil(m/1000);return T("resets in ","reset over ")+Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 function renderChess(){
-  const r=CG=replay(G.moves),st=r.st,w=st.t==="w",chk=inCheck(st);LM=legalMoves(st);
+  const g=gs(),r=CG=replay(toks(g.moves)),st=r.st,w=st.t==="w",chk=inCheck(st),seat=mySeat();LM=legalMoves(st);
   over=r.res?"res":!LM.length?(chk?"mate":"stale"):"";
-  const myTurn=!over&&(room?seat===st.t:true),flip=seat==="b";
+  const myTurn=!over&&!!seat&&seat===st.t,flip=seat==="b",canPlay=!!db&&!!UID&&!noWrite;
   if(sel>=0&&!(myTurn&&LM.some(m=>m.f===sel)))sel=-1;
   TG=new Set(sel>=0?LM.filter(m=>m.f===sel).map(m=>m.t):[]);
   $("cgrid").innerHTML=boardHTML(flip,sel,TG,r.last,chk?kingSq(st.b,w):-1);
   $("cm").innerHTML=boardHTML(flip,-1,new Set(),r.last,-1);
-  $("cmini").classList.toggle("turn",!!room&&!!seat&&myTurn);
+  $("cmini").classList.toggle("turn",myTurn);
   const nm=c=>c==="w"?T("White","Wit"):T("Black","Zwart");
-  for(const c of["w","b"]){const b=$(c==="w"?"cwh":"cbl"),h=HS[c],sym=c==="w"?"♔":"♚";let txt=sym+" "+nm(c);b.className="";b.disabled=false;
-    if(!room){b.disabled=true}else if(seat===c){txt+=" · "+T("you (leave)","jij (verlaat)");b.className="me"}else if(h){txt+=" · "+T("taken","bezet");b.disabled=true}else txt+=" · "+T("claim","claim");
-    b.textContent=txt}
-  let s;if(over==="res")s=nm(r.res)+T(" wins — opponent resigned"," wint — tegenstander gaf op");
+  for(const c of["w","b"]){const bt=$(c==="w"?"cwh":"cbl");let txt=(c==="w"?"♔":"♚")+" "+nm(c);bt.className="";bt.disabled=false;
+    if(seat===c){txt+=" · "+T("you (leave)","jij (verlaat)");bt.className="me"}
+    else if(g[c]){txt+=" · "+T("taken","bezet");bt.disabled=true}
+    else{txt+=" · "+T("claim","claim");bt.disabled=!canPlay}
+    bt.textContent=txt}
+  let s;
+  if(!db)s=T("Sign in to claude.ai to play or watch","Log in op claude.ai om te spelen of te kijken");
+  else if(!ready)s=T("Connecting…","Verbinden…");
+  else if(over==="res")s=nm(r.res)+T(" wins — opponent resigned"," wint — tegenstander gaf op");
   else if(over==="mate")s=T("Checkmate — ","Schaakmat — ")+nm(w?"b":"w")+T(" wins"," wint");
   else if(over==="stale")s=T("Stalemate — draw","Pat — remise");
-  else{s=nm(st.t)+T(" to move"," aan zet")+(chk?T(" — check"," — schaak"):"");if(room&&!seat)s+=" · "+T("spectating","je kijkt mee")}
-  $("cstat").textContent=s;
-  $("ct").textContent=T("Chess","Schaken");
-  $("cmode").textContent=room?Math.max(1,peers.length)+" "+T("online","online"):T("local game · pass and play","lokaal spel · om de beurt");
+  else if(!g.w&&!g.b)s=T("Nobody’s playing — claim a side to start","Niemand speelt — claim een kant om te starten");
+  else{s=nm(st.t)+T(" to move"," aan zet")+(chk?T(" — check"," — schaak"):"");if(!seat)s+=" · "+T("watching live","je kijkt live mee")}
+  if(db&&noWrite)s+=" · "+T("watch only (needs edit access to play)","alleen kijken (je hebt bewerkrechten nodig)");
+  $("cstat").textContent=s;$("ct").textContent=T("Chess","Schaken");
+  $("cmode").textContent=!db?"":live(S)?cd():T("table is open","tafel is vrij");
   $("cres").textContent=T("Resign","Opgeven");$("cnew").textContent=T("New game","Nieuw spel");
-  $("cres").hidden=!!over||(room&&!seat);$("cnew").hidden=!(!room||(seat&&over));
+  $("cres").hidden=!seat||!!over;$("cnew").hidden=!(seat&&over);
   $("cpanel").hidden=!isOpen;$("cmini").hidden=isOpen}
-function seatClick(c){if(!room)return;if(seat===c)seat="";else{if(HS[c]&&!HS[c].me)return;seat=c;claimT=Date.now()}sel=-1;sync()}
-function pushTok(tk){G={g:G.g,moves:[...G.moves,tk]};sel=-1;pub();renderChess()}
+function seatClick(c){const seat=mySeat();if(seat===c)leave(c);else claim(c)}
 $("cmini").addEventListener("click",()=>{isOpen=true;renderChess()});
 $("cx").addEventListener("click",()=>{isOpen=false;renderChess()});
 $("cwh").addEventListener("click",()=>seatClick("w"));$("cbl").addEventListener("click",()=>seatClick("b"));
-$("cres").addEventListener("click",()=>pushTok("r"+(room?seat:CG.st.t)));
-$("cnew").addEventListener("click",()=>{G={g:Math.max(Date.now(),G.g+1),moves:[]};sel=-1;pub();renderChess()});
+$("cres").addEventListener("click",()=>{const s=mySeat();if(s)pushTok("r"+s)});
+$("cnew").addEventListener("click",newGame);
 $("cgrid").addEventListener("click",e=>{const el=e.target.closest(".sq");if(!el||over)return;const s=+el.dataset.s,st=CG.st;
-  if(room?seat!==st.t:false)return;
+  if(!db||mySeat()!==st.t)return;
   if(sel>=0&&TG.has(s)){const m=LM.find(x=>x.f===sel&&x.t===s);pushTok(sqn(m.f)+sqn(m.t)+(m.p||""));return}
   const p=st.b[s];sel=(p&&isW(p)===(st.t==="w")&&LM.some(x=>x.f===s))?s:-1;renderChess()});
-(async()=>{try{if(window.claude){room=await claude.use("room");if(room){room.onPeers(()=>sync());sync()}}}catch(e){room=null}renderChess()})();
+setInterval(()=>{const l=live(S);if(l!==lastLive){lastLive=l;sel=-1;renderChess()}else if(l)$("cmode").textContent=cd()},1000);
+(async()=>{try{if(!window.claude)throw 0;const u=await claude.use("user");db=await claude.use("db");
+  if(db){gref=db.doc("chess/game");if(u){UID=await u.id();try{if((await u.can("data.write"))===false)noWrite=true}catch(e){}}
+    setTimeout(()=>{ready=true;renderChess()},10000);
+    gref.onSnapshot(sn=>{S=sn.exists?sn.data():null;ready=true;renderChess()},()=>{ready=true;renderChess()})}}catch(e){db=null}renderChess()})();
 renderChess();
 
 /* ===== Tomar (random spot, barely visible; 666 = red circle + sound) ===== */

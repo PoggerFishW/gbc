@@ -537,8 +537,7 @@ function pkState(){pk.classList.toggle("ko",PK.h>=3)}
 pk.addEventListener("click",()=>{if(PK.h>=3)return;PK.h++;
   playOw();
   pk.classList.remove("hit");void pk.offsetWidth;pk.classList.add("hit");burst();addStains(3+PK.h);pkSave();pkState()});
-try{const n=Date.now();let L=JSON.parse(localStorage.getItem("gbc_loads")||"[]").filter(x=>n-x<20000);L.push(n);
-  if(L.length>=10){PK={h:0,s:[]};pkSave();L=[]}localStorage.setItem("gbc_loads",JSON.stringify(L))}catch(e){}
+document.addEventListener("input",()=>{if(PK.h>=3&&[...document.querySelectorAll("input")].some(i=>i.value.includes("911"))){PK={h:0,s:[]};pkSave();drawStains();pkState();pk.style.animation="none";void pk.offsetWidth;pk.style.animation=""}});
 drawStains();pkState();
 
 load();check67();check666(false);
